@@ -16,44 +16,78 @@ The user-facing workflows include folder sharing, server startup, nearby-host di
 
 ## System architecture
 
-```text
-                 WINDOWS HOST
-        +---------------------------+
-        | PySide6 Desktop GUI       |
-        | Share configuration       |
-        | Server lifecycle          |
-        +-------------+-------------+
-                      |
-                      v
-        +---------------------------+
-        | FastAPI + Uvicorn         |
-        | Authenticated REST API    |
-        | Path/share validation     |
-        | File / ZIP streaming      |
-        +-------------+-------------+
-                      |
-            +---------+----------+
-            |                    |
-            v                    v
-       SQLite state         Zeroconf mDNS
-       transfer history     service advert
-            |                    |
-            +---------+----------+
-                      |
-               Local Wi-Fi / LAN
-                      |
-                      v
-                 ANDROID CLIENT
-        +---------------------------+
-        | NSD service discovery     |
-        | Password pairing          |
-        | Bearer-token API client    |
-        | Directory browser         |
-        | Downloads / transfer UX   |
-        | Media3 playback            |
-        +---------------------------+
+ChanduLAN is a two-sided product with a clear trust boundary: Windows owns the data and exposes only configured shares; Android discovers, authenticates and consumes those shares.
+
+```mermaid
+flowchart TB
+    subgraph WINDOWS["Windows host · source of truth"]
+      GUI["PySide6 control panel<br/>Share setup · Server lifecycle"]
+      API["FastAPI service<br/>Versioned REST contract"]
+      AUTH["Authentication<br/>Password pairing · Bearer tokens"]
+      PATH["Share resolver<br/>Share IDs · Canonical path containment"]
+      STREAM["Transfer engine<br/>File · ZIP · Media streaming"]
+      DB[("SQLite<br/>Configuration · Transfer history")]
+      MDNS["Zeroconf / mDNS<br/>LAN service advertisement"]
+      GUI --> API
+      API --> AUTH --> PATH --> STREAM
+      API <--> DB
+      GUI --> MDNS
+    end
+    LAN{{"Local Wi-Fi / LAN"}}
+    subgraph ANDROID["Android client"]
+      DISC["NSD discovery<br/>or manual host entry"]
+      PAIR["Pairing screen<br/>Password + device name"]
+      CLIENT["Authenticated API client"]
+      BROWSER["Share and directory browser"]
+      TRANSFER["Download manager<br/>Progress · Pause · Resume"]
+      PLAYER["Media3 playback"]
+      DISC --> PAIR --> CLIENT
+      CLIENT --> BROWSER
+      CLIENT --> TRANSFER
+      CLIENT --> PLAYER
+    end
+    MDNS -. service discovery .-> LAN
+    LAN <--> DISC
+    CLIENT <-->|HTTPS/HTTP API on LAN| API
+    STREAM -->|file / ZIP / stream response| CLIENT
+    classDef host fill:#e8f1ff,stroke:#356ac3,color:#142b4d
+    classDef auth fill:#fff2d9,stroke:#b7791f,color:#4a3210
+    classDef android fill:#e6f5ed,stroke:#27835a,color:#153d2b
+    class GUI,API,DB,MDNS host
+    class AUTH,PATH,STREAM auth
+    class DISC,PAIR,CLIENT,BROWSER,TRANSFER,PLAYER android
 ```
 
+## Pairing and transfer sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Android client
+    participant D as LAN discovery
+    participant H as Windows host API
+    participant S as Share resolver
+    participant F as Filesystem / transfer engine
+    participant DB as SQLite
+
+    A->>D: Discover ChanduLAN service
+    D-->>A: Host address and service port
+    A->>H: POST login(password, device)
+    H->>H: Verify password
+    H-->>A: Bearer token
+    A->>H: GET enabled shares (token)
+    H->>S: Resolve permitted share IDs
+    S-->>H: Share list
+    H-->>A: Share list
+    A->>H: Request file / ZIP / media
+    H->>S: Validate share-relative path
+    S-->>H: Canonical permitted path
+    H->>F: Stream requested content
+    F-->>A: Streamed response
+    H->>DB: Record transfer outcome
+```
+
+**Trust boundary:** discovery only locates a host. It does not authenticate it. Every file request is authorized against an enabled share and resolved within that share's canonical root.
 ## End-to-end connection and transfer flow
 
 1. The Windows user configures the server password and selects the directories to share.
