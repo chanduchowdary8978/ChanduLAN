@@ -1,36 +1,46 @@
-# ChanduLAN — Final Consolidated Source
+# ChanduLAN — Windows Host + Android Client
 
-This is the consolidated source tree for ChanduLAN.
+**Human-Designed System · AI-Assisted Implementation**
 
-## Contents
-- `windows_app/` — Windows desktop GUI, LAN server, API, discovery, transfer/history UI, tests and packaging.
-- `android_app/` — Android client, Compose UI, server discovery/reconnection, transfer manager and Media3 player.
-- `Install-ChanduLAN-Windows.ps1` — Windows desktop installer.
-- `Allow-ChanduLAN-Firewall.ps1` — Private-network firewall rule setup.
-- `BUILD_ANDROID_APK.ps1` — builds the Android APK and copies it to the OneDrive Desktop location requested.
+ChanduLAN is a local-network file-sharing system designed around a Windows host and an Android client. The project owner directed the product concept, system structure, feature requirements, user flows, API responsibilities, security expectations and iterative refinement. AI coding tools generated the source code under that direction.
 
-## Consistent file-size display
-Every byte-size value shown in the Android and Windows interfaces uses one human-readable convention: bytes below 1 KB are shown as `B`; larger values use `KB`, `MB`, `GB`, `TB`, or `PB`, with up to two decimal places and unnecessary trailing zeroes removed. Examples: `205.6 KB`, `100 MB`, `1.24 GB`. This applies to file listings, transfer progress, transfer history, device totals, dashboard totals, and transfer speeds (`/s`).
+## System components
 
-## Movie and audio playback
-Media files are opened with the Android Media3 player using the authenticated `/api/v1/stream` endpoint. The Windows backend uses `FileResponse` for the stream endpoint; supported Starlette versions implement HTTP byte-range responses, which allow ExoPlayer to request portions of a file and seek without downloading the entire movie first.
+- windows_app/: Windows desktop GUI, FastAPI backend, local-network discovery, shared-folder configuration, transfer tracking/history and packaging.
+- android_app/: Android client, nearby-server discovery, pairing, directory browsing, downloads, transfer controls and media playback.
+- Install-ChanduLAN-Windows.ps1: Windows desktop installation.
+- Allow-ChanduLAN-Firewall.ps1: private-network firewall rule setup.
+- BUILD_ANDROID_APK.ps1: Android APK build.
 
-Playback support still depends on the Android device's hardware/software codecs and the media container/codec combination. MP4 with H.264/AAC is the safest compatibility target; some MKV/AVI files may contain codecs Android cannot decode.
+## Main user flow
+
+1. Start the Windows host and configure a server password.
+2. Select the directories to share.
+3. The server advertises itself on the local network using mDNS.
+4. The Android app discovers the server or accepts a manually entered address.
+5. The user pairs with the server using the password and receives a bearer token.
+6. The client browses shared folders and downloads, opens or streams selected files.
+7. Transfer status and history are tracked by the host.
+
+## File sizes and playback
+
+The Android and Windows interfaces use a common human-readable byte-size convention. Media playback uses the authenticated API stream endpoint; playback depends on Android codec and container support. MP4 with H.264/AAC is the safer compatibility target described by the project.
 
 ## Build Android APK
-Run PowerShell from this folder:
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\BUILD_ANDROID_APK.ps1
-```
-The script uses the bundled Gradle wrapper, requires JDK 17 and a configured Android SDK, builds `app-debug.apk`, and copies it to:
-`C:\Users\kasth\OneDrive\Desktop\ChanduLAN.apk`
+
+From this directory, run:
+
+    Set-ExecutionPolicy -Scope Process Bypass
+    .\BUILD_ANDROID_APK.ps1
+
+Requires JDK 17 and a configured Android SDK. The script uses the bundled Gradle wrapper.
 
 ## Windows installation
-Run `Install-ChanduLAN-Windows.ps1` from an elevated PowerShell session if required by Windows. The existing `%APPDATA%\ChanduLAN` configuration is user data and should be preserved.
 
-## Verification notes
-- Python source syntax check passed.
-- Windows tests: 10 passed; 1 existing test (`test_zip_and_persistence`) failed because it expected a `ValueError` that the current implementation did not raise. This was not silently changed as part of the display-formatting update.
-- Android Gradle build was not run in this packaging environment because an Android SDK is not installed here. Run `BUILD_ANDROID_APK.ps1` on the Windows development machine to compile and produce the APK.
-- The final APK is therefore not embedded in this source ZIP; the build script writes it to the exact OneDrive Desktop path above.
+Run Install-ChanduLAN-Windows.ps1. An elevated PowerShell session may be required. Preserve existing %APPDATA%\ChanduLAN configuration.
+
+## Verification boundary
+
+The source record reports Python syntax checks passed; Windows tests: 10 passed and one existing failure in test_zip_and_persistence; Android Gradle build was not run in the packaging environment because Android SDK was unavailable. Runtime verification must be performed on the intended Windows and Android devices.
+
+See the repository-level docs/ directory for the full architecture, implementation, AI-assisted development, setup and test documentation.
