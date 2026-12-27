@@ -1,73 +1,129 @@
-# ChanduLAN — Human-Designed LAN File Sharing, AI-Assisted Implementation
+# ChanduLAN — Human-Designed Windows ↔ Android File-Sharing System
 
-**A Windows-to-Android local-network file-sharing system with device pairing, directory access, transfers, media streaming and transfer history.**
+**I designed the cross-device architecture, host/client responsibilities, API contracts, discovery and pairing flows, file-access boundaries and transfer experience. AI coding tools generated the implementation under my direction.**
 
-> **Engineering approach:** The project owner directed the product requirements, system architecture, Windows/Android responsibilities, API and interaction flows, feature behaviour and iterative refinement. AI coding tools generated the source code under that direction. This is human-directed system design with AI-assisted implementation—not a claim of manually authored source code.
+ChanduLAN is a local-network file-sharing system with a Windows host and an Android client. The design goal is to let an Android device discover a Windows machine on the same LAN, authenticate, browse explicitly shared directories and download or stream selected content without requiring a cloud account or an external file-hosting service.
 
-## Product concept
+## What I designed
 
-ChanduLAN is designed as a two-sided system: a Windows host exposes explicitly shared directories through an authenticated local-network API, while an Android client discovers the host, pairs with it and browses, downloads, opens or streams files.
+I decomposed the product into two cooperating applications with clear ownership:
 
-The source tree contains a Windows desktop application/backend and an Android client. The consolidated project description is in ChanduLAN_Final/README_FINAL.md.
+- **Windows host:** owns the shared folders, server configuration, authentication, API, transfer tracking, local persistence and LAN advertisement.
+- **Android client:** discovers hosts, pairs with the selected server, browses shared content, downloads files/folders and streams supported media.
+- **Shared contract:** versioned HTTP API, explicit authentication, stable share identifiers and predictable transfer responses.
+
+The user-facing workflows include folder sharing, server startup, nearby-host discovery, password pairing, directory navigation, search, file and ZIP download, media streaming, transfer progress, pause/resume/cancel and transfer history.
 
 ## System architecture
 
-    Windows desktop GUI
-       |  share/configure/start
-       v
-    FastAPI + Uvicorn server
-       |-- authenticated REST API
-       |-- SQLite config and transfer history
-       |-- mDNS advertisement
-       |-- file/ZIP streaming
-       |
-       +<---- local Wi-Fi / LAN ----> Android client
-                                      |-- NSD discovery
-                                      |-- password pairing
-                                      |-- directory browser
-                                      |-- downloads / player
+```text
+                 WINDOWS HOST
+        +---------------------------+
+        | PySide6 Desktop GUI       |
+        | Share configuration       |
+        | Server lifecycle          |
+        +-------------+-------------+
+                      |
+                      v
+        +---------------------------+
+        | FastAPI + Uvicorn         |
+        | Authenticated REST API    |
+        | Path/share validation     |
+        | File / ZIP streaming      |
+        +-------------+-------------+
+                      |
+            +---------+----------+
+            |                    |
+            v                    v
+       SQLite state         Zeroconf mDNS
+       transfer history     service advert
+            |                    |
+            +---------+----------+
+                      |
+               Local Wi-Fi / LAN
+                      |
+                      v
+                 ANDROID CLIENT
+        +---------------------------+
+        | NSD service discovery     |
+        | Password pairing          |
+        | Bearer-token API client    |
+        | Directory browser         |
+        | Downloads / transfer UX   |
+        | Media3 playback            |
+        +---------------------------+
+```
 
-## Designed capabilities
+## End-to-end connection and transfer flow
 
-- Explicitly choose folders to share; system and application directories are blocked.
-- Password-based pairing and bearer-token authentication.
-- Discover nearby ChanduLAN servers using mDNS/DNS-SD.
-- Browse shares, drives and nested directories.
-- Search shared filenames and request paginated/sorted listings.
-- Download individual files or ZIP folders.
-- Stream supported media to the Android player.
-- Track transfer progress, completion/interruption, history and aggregate statistics.
-- Android download manager with pause/resume/cancel controls.
-- Windows desktop GUI and optional Windows service host.
-- Human-readable byte-size formatting across transfer and dashboard views.
+1. The Windows user configures the server password and selects the directories to share.
+2. The host starts the FastAPI service on its LAN interface and advertises a DNS-SD service through mDNS.
+3. Android uses Network Service Discovery (NSD) to find the host, or the user can enter an address manually.
+4. The client sends the password and device name to the login endpoint.
+5. The server validates the password, issues a random bearer token and stores a derived token lookup value.
+6. Authenticated API calls browse enabled shares and request file, stream or ZIP responses.
+7. Transfer middleware records progress and outcome; history and aggregate statistics are stored locally.
 
-## Technology
+## Engineering decisions and why they matter
 
-Windows: Python, PySide6, FastAPI, Uvicorn, SQLite, httpx and zeroconf. Android: Kotlin, Jetpack Compose, Android Network Service Discovery, HTTP client logic and Media3 playback. See docs/ARCHITECTURE.md.
+### 1. Windows owns the files; Android is a client
+I chose a host/client split instead of copying files into a separate server-managed storage area. This keeps the Windows machine as the source of truth and makes the Android app a consumer of explicitly shared content.
 
-## Source layout
+### 2. Explicit shares and canonical path containment
+The API does not accept arbitrary filesystem paths. Requests are resolved relative to enabled share IDs, canonicalized and checked to remain inside the configured share root. Protected system/application directories and link/junction traversal are treated as security boundaries.
 
-The consolidated application is under ChanduLAN_Final/:
-- windows_app/: desktop GUI, API backend, configuration, discovery, monitoring, logs, ZIP streaming, service host and tests.
-- android_app/: Android client, discovery, API, downloads, transfer service and media player.
-- PowerShell scripts: Windows installation, firewall setup and Android APK build.
+### 3. Discovery is separate from authentication
+mDNS/NSD helps devices find the server on a local network, but discovery is not proof of identity. Password pairing and bearer-token authorization are separate steps. This prevents the convenience mechanism from becoming the security mechanism.
 
-## Build and verification
+### 4. Password is exchanged once; API uses bearer tokens
+After successful pairing, the client uses a random token rather than resending the server password for every request. The server stores a derived lookup value rather than the raw token.
 
-Windows backend dependencies are listed in ChanduLAN_Final/windows_app/requirements.txt. Android build uses the bundled Gradle wrapper and requires JDK 17 and Android SDK. See docs/DEVELOPMENT.md and docs/TESTING.md.
+### 5. Stream files instead of buffering whole transfers
+File and ZIP endpoints stream responses. This avoids making memory consumption proportional to the size of a large file or folder archive. Android manages downloads separately from media playback.
 
-The project source notes record 10 Windows tests passing and one existing failing test; the Android Gradle build was not run in the packaging environment. Do not treat all platform paths as fully verified.
+### 6. Transfer observability is part of the product
+I included transfer progress, completion/interruption status, history and aggregate statistics as first-class system behaviour, rather than treating download as a one-off HTTP request.
 
-## Documentation
+### 7. Platform responsibilities stay explicit
+Windows uses Python, PySide6, FastAPI, SQLite and Zeroconf. Android uses Kotlin, Compose, NSD and Media3. This lets each side use the platform's own lifecycle and networking facilities.
 
-- docs/ARCHITECTURE.md
-- docs/IMPLEMENTATION.md
-- docs/AI_ASSISTED_DEVELOPMENT.md
-- docs/DEVELOPMENT.md
-- docs/TESTING.md
-- docs/ROADMAP.md
-- ChanduLAN_Final/README_FINAL.md
+## Implementation structure
 
-## Project positioning
+| Area | Responsibility |
+|---|---|
+| `windows_app/backend/server.py` | API routes, authentication, listing, download, stream and ZIP |
+| `windows_app/backend/core.py` | Share configuration, persistence and safe path resolution |
+| `windows_app/backend/controller.py` | Uvicorn lifecycle and mDNS advertisement |
+| `windows_app/backend/monitor.py` | Transfer tracking, history and statistics |
+| `windows_app/backend/zipstream.py` | Streaming ZIP response |
+| `windows_app/gui.py` | Windows desktop control surface |
+| `windows_app/windows_service.py` | Optional Windows service host |
+| `android_app/` | Android discovery, API client, browser, downloads, transfer service and media player |
 
-**Human-designed cross-device workflows · AI-assisted Windows, API and Android implementation.**
+## Technology choices
+
+**Windows:** Python, FastAPI, Uvicorn, PySide6, SQLite, httpx and Zeroconf.
+
+**Android:** Kotlin, Jetpack Compose, Android NSD, HTTP client logic and Media3.
+
+## AI-assisted implementation
+
+I directed the product concept, cross-platform architecture, API responsibilities, discovery and pairing flows, security boundaries, transfer behaviour and platform-specific requirements. AI coding tools generated the Python and Kotlin implementation from those specifications. I refined the system through source review and test feedback. I do not claim to have manually authored every line.
+
+## Build and development
+
+Windows backend dependencies are in `ChanduLAN_Final/windows_app/requirements.txt`. Android build uses the bundled Gradle wrapper and requires JDK 17 and Android SDK. See [Development](docs/DEVELOPMENT.md).
+
+## Verification and known issues
+
+The source README records Python syntax validation, 10 Windows tests passing and one existing failure in `test_zip_and_persistence`. The Android Gradle build was not run in the packaging environment because Android SDK was unavailable. Device-level discovery, transfer, playback, firewall and Windows service behaviour still require target-device validation. See [Testing](docs/TESTING.md).
+
+## Detailed engineering notes
+
+- [System architecture](docs/ARCHITECTURE.md)
+- [Feature implementation map](docs/IMPLEMENTATION.md)
+- [AI-assisted development and my contribution](docs/AI_ASSISTED_DEVELOPMENT.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Testing and verification](docs/TESTING.md)
+
+**Portfolio theme: I design cross-platform products as complete systems—from discovery and API contracts to security and transfer workflows—with AI-assisted implementation.**
