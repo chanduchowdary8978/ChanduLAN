@@ -1,84 +1,99 @@
-﻿# ChanduLAN Architecture
+# ChanduLAN — System Architecture
 
-## Inspected source tree
-```text
-ChanduLAN_Final\Allow-ChanduLAN-Firewall.ps1
-ChanduLAN_Final\BUILD_ANDROID_APK.ps1
-ChanduLAN_Final\CLEANUP_OLD_CHANDULAN_ARTIFACTS.ps1
-ChanduLAN_Final\Install-ChanduLAN-Windows.ps1
-ChanduLAN_Final\README_FINAL.md
-ChanduLAN_Final\WINDOWS_REDESIGN_NOTES.md
-ChanduLAN_Final\android_app\build.gradle.kts
-ChanduLAN_Final\android_app\gradle.properties
-ChanduLAN_Final\android_app\gradlew
-ChanduLAN_Final\android_app\gradlew.bat
-ChanduLAN_Final\android_app\local.properties
-ChanduLAN_Final\android_app\settings.gradle.kts
-ChanduLAN_Final\android_app\.gradle\file-system.probe
-ChanduLAN_Final\android_app\.gradle\8.9\gc.properties
-ChanduLAN_Final\android_app\.gradle\8.9\checksums\checksums.lock
-ChanduLAN_Final\android_app\.gradle\8.9\dependencies-accessors\gc.properties
-ChanduLAN_Final\android_app\.gradle\8.9\executionHistory\executionHistory.bin
-ChanduLAN_Final\android_app\.gradle\8.9\executionHistory\executionHistory.lock
-ChanduLAN_Final\android_app\.gradle\8.9\fileChanges\last-build.bin
-ChanduLAN_Final\android_app\.gradle\8.9\fileHashes\fileHashes.bin
-ChanduLAN_Final\android_app\.gradle\8.9\fileHashes\fileHashes.lock
-ChanduLAN_Final\android_app\.gradle\8.9\fileHashes\resourceHashesCache.bin
-ChanduLAN_Final\android_app\.gradle\buildOutputCleanup\buildOutputCleanup.lock
-ChanduLAN_Final\android_app\.gradle\buildOutputCleanup\cache.properties
-ChanduLAN_Final\android_app\.gradle\buildOutputCleanup\outputFiles.bin
-ChanduLAN_Final\android_app\.gradle\vcs-1\gc.properties
-ChanduLAN_Final\android_app\app\build.gradle.kts
-ChanduLAN_Final\android_app\app\src\main\AndroidManifest.xml
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\Api.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\ByteFormat.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\Downloads.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\FileOpener.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\MainActivity.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\PlayerActivity.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\ServerDiscovery.kt
-ChanduLAN_Final\android_app\app\src\main\java\com\chandu\lan\TransferService.kt
-ChanduLAN_Final\android_app\app\src\main\res\mipmap-hdpi\ic_launcher.png
-ChanduLAN_Final\android_app\app\src\main\res\mipmap-mdpi\ic_launcher.png
-ChanduLAN_Final\android_app\app\src\main\res\mipmap-xhdpi\ic_launcher.png
-ChanduLAN_Final\android_app\app\src\main\res\mipmap-xxhdpi\ic_launcher.png
-ChanduLAN_Final\android_app\app\src\main\res\mipmap-xxxhdpi\ic_launcher.png
-ChanduLAN_Final\android_app\app\src\main\res\xml\file_paths.xml
-ChanduLAN_Final\android_app\gradle\wrapper\gradle-wrapper.jar
-ChanduLAN_Final\android_app\gradle\wrapper\gradle-wrapper.properties
-ChanduLAN_Final\windows_app\gui.py
-ChanduLAN_Final\windows_app\install_service.ps1
-ChanduLAN_Final\windows_app\main.py
-ChanduLAN_Final\windows_app\requirements.txt
-ChanduLAN_Final\windows_app\uninstall_service.ps1
-ChanduLAN_Final\windows_app\windows_service.py
-ChanduLAN_Final\windows_app\assets\chandulan.ico
-ChanduLAN_Final\windows_app\backend\controller.py
-ChanduLAN_Final\windows_app\backend\core.py
-ChanduLAN_Final\windows_app\backend\discovery.py
-ChanduLAN_Final\windows_app\backend\logs.py
-ChanduLAN_Final\windows_app\backend\monitor.py
-ChanduLAN_Final\windows_app\backend\server.py
-ChanduLAN_Final\windows_app\backend\zipstream.py
-ChanduLAN_Final\windows_app\backend\__init__.py
-ChanduLAN_Final\windows_app\packaging\ChanduLAN.spec
-ChanduLAN_Final\windows_app\tests\conftest.py
-ChanduLAN_Final\windows_app\tests\test_api.py
-ChanduLAN_Final\windows_app\tests\test_full.py
-ChanduLAN_Final\windows_app\tests\test_new.py
-ChanduLAN_Final\windows_app\tests\test_security.py
-``` 
+## 1. System goal
 
-## Dependency manifests
-### requirements.txt
-```text
-fastapi>=0.110
-uvicorn[standard]>=0.27
-httpx>=0.27
-zeroconf>=0.132,<1
-PySide6>=6.7
-pyinstaller>=6.10
+ChanduLAN connects a Windows machine that owns shared folders to an Android device on the same local network. The Windows side owns directory access and transfer serving; Android discovers, authenticates and consumes the API.
 
-```
+## 2. Component topology
 
-Document verified component responsibilities, interfaces, data flow and design decisions here.
+    Windows desktop GUI
+       | configuration / lifecycle
+       v
+    Config + ServerController
+       |                    |
+       v                    v
+    FastAPI / Uvicorn      Zeroconf mDNS
+       |
+       +-- authenticated REST endpoints
+       +-- path/share validation
+       +-- file and ZIP streaming
+       +-- transfer tracking middleware
+       |
+       v
+    SQLite configuration + transfer history
+
+    Android app
+       |-- Android NSD discovery (_chandulan._tcp.)
+       |-- password login / bearer token
+       |-- API client
+       |-- directory and search UI
+       |-- download manager / foreground transfer service
+       |-- Media3 player for supported media
+
+## 3. Windows components
+
+| Module | Responsibility |
+|---|---|
+| windows_app/gui.py | PySide6 desktop interface, share selection, server controls and dashboard |
+| backend/core.py | Config persistence, share registration, safe path resolution, drive and known-folder discovery |
+| backend/discovery.py | Local folder discovery and protected-directory/link checks |
+| backend/controller.py | Uvicorn server lifecycle, LAN bind and mDNS advertisement |
+| backend/server.py | FastAPI routes, password pairing, bearer-token authorization, listing/search/download/stream/ZIP |
+| backend/monitor.py | Device activity, transfer progress and SQLite history/statistics |
+| backend/zipstream.py | Streaming ZIP response support |
+| windows_service.py | Optional Windows Service host with retry/network refresh behaviour |
+
+## 4. Discovery and connection flow
+
+1. The Windows server binds to its LAN address and configured port.
+2. ServerController advertises a DNS-SD service of type _chandulan._tcp.local. with app, API version and server identity metadata.
+3. Android ServerDiscovery uses Android NSD to find and resolve the service.
+4. The user chooses a discovered server or enters an address manually.
+5. Android sends the server password to the login endpoint with a device name.
+6. The server validates the password, creates a random bearer token and stores only its SHA-256-derived lookup key.
+7. Subsequent API calls send the bearer token in the Authorization header.
+
+Discovery is a convenience mechanism, not authentication. The API independently authenticates requests.
+
+## 5. Share and path security
+
+The Windows Config object persists enabled shares. It blocks the Windows system drive root and protected system/application folders. Requested relative paths are checked for drive anchors, colon and NUL characters, canonicalized, constrained to the selected share root and checked against protected locations. Link/junction traversal is rejected by discovery helpers.
+
+The API exposes only enabled shares. The drives and directories endpoints reveal only drives that contain enabled shares.
+
+## 6. API surface
+
+The current API includes:
+- health and login;
+- device unpairing and device status;
+- shared directories, drives and directories within drives;
+- server information and status;
+- active transfers and transfer history;
+- statistics and search;
+- paginated/sorted file listing;
+- file download and inline stream;
+- streamed ZIP creation.
+
+Protected endpoints use bearer-token authentication. Transfer middleware rejects public source IPs and tracks transfer progress and outcomes.
+
+## 7. Persistence and monitoring
+
+Config and paired-device state are stored in SQLite key/value records. Transfer history is stored in a separate SQLite table with owner, device, file, direction, size, speed, timestamps, duration and status. Queries support filtering by owner, file search and period. Active transfer/device state is maintained in memory.
+
+## 8. Android client responsibilities
+
+The Android client discovers hosts, connects through the API client, maintains authentication state, browses shares and nested paths, searches, downloads files/folders and streams supported media. A foreground TransferService exposes batch pause/resume/cancel controls through a persistent notification. Downloads are managed separately by the Downloads component.
+
+## 9. Design decisions and trade-offs
+
+- Host-owned shares avoid copying data into a separate server store.
+- Explicit sharing and canonical path checks constrain filesystem exposure.
+- mDNS removes the need to manually type LAN IPs in the common case, while manual connection remains available.
+- Bearer tokens avoid resending the server password on every request.
+- Streaming and ZIP chunking reduce the need to buffer entire files in memory.
+- SQLite keeps configuration and transfer history local to the host.
+- Media playback compatibility depends on Android codecs and containers.
+
+## 10. Limits
+
+This is a local-network application, not a public internet file-hosting service. The middleware rejects public client IPs. Firewall configuration, Wi-Fi isolation, VPNs, Windows service permissions and Android background limits affect behaviour. Review the security and privacy behaviour before exposing a host to an untrusted network.
